@@ -1,0 +1,6 @@
+{
+  "name": "AgroPulse",
+  "description": "Offline-first AI crop doctor, agricultural intelligence, and climate advisory platform empowering smallholder farmers across Nigeria, West Africa, and beyond.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

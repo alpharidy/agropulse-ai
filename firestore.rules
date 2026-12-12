@@ -1,0 +1,621 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'omobolaaishayusuf@gmail.com';
+    }
+
+    function hasRole(roleName) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/user_roles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.role == roleName;
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || hasRole('admin');
+    }
+
+    function isExtensionOfficer() {
+      return isAdmin() || hasRole('extension_officer');
+    }
+
+    function isValidLanguage(lang) {
+      return lang in ['en', 'yo', 'ha', 'ig', 'pcm'];
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 300));
+    }
+
+    // Entity Validators
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'state', 'region', 'preferredLanguage', 'primaryCrops', 'farmSizeHectares', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && isValidLanguage(data.preferredLanguage)
+        && (!('state' in data) || (data.state is string && data.state.size() <= 80))
+        && (!('region' in data) || (data.region is string && data.region.size() <= 80))
+        && (!('primaryCrops' in data) || isValidStringList(data.primaryCrops, 10))
+        && (!('farmSizeHectares' in data) || (data.farmSizeHectares is number && data.farmSizeHectares >= 0 && data.farmSizeHectares <= 100000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'consentImageRetention', 'consentModelTraining', 'deletionRequested', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'consentImageRetention', 'consentModelTraining', 'deletionRequested', 'deletionRequestedAt', 'updatedAt'])
+        && data.uid == userId
+        && (!('email' in data) || (data.email is string && data.email.size() <= 254))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && data.consentImageRetention is bool
+        && data.consentModelTraining is bool
+        && data.deletionRequested is bool
+        && (!('deletionRequestedAt' in data) || data.deletionRequestedAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserRole(data, userId) {
+      return data.keys().hasAll(['uid', 'role', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'role', 'assignedBy', 'updatedAt'])
+        && data.uid == userId
+        && data.role in ['farmer', 'extension_officer', 'admin']
+        && (!('assignedBy' in data) || (data.assignedBy is string && data.assignedBy.size() <= 128))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFarm(data, farmId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'state', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'state', 'region', 'sizeHectares', 'crops', 'createdAt', 'updatedAt'])
+        && data.id == farmId
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.state is string && data.state.size() >= 1 && data.state.size() <= 80
+        && (!('region' in data) || (data.region is string && data.region.size() <= 80))
+        && (!('sizeHectares' in data) || (data.sizeHectares is number && data.sizeHectares >= 0 && data.sizeHectares <= 100000))
+        && (!('crops' in data) || isValidStringList(data.crops, 15))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScanHistory(data, scanId) {
+      return data.keys().hasAll(['id', 'userId', 'cropName', 'condition', 'severity', 'requiresExpertReview', 'imageConsentSaved', 'syncStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'cropName', 'plantDetected', 'condition', 'confidence', 'imageQuality', 'severity', 'symptoms', 'possibleCauses', 'recommendedActions', 'preventionTips', 'limitations', 'requiresExpertReview', 'imageConsentSaved', 'imagePreviewDataUrl', 'notes', 'syncStatus', 'createdAt', 'updatedAt'])
+        && data.id == scanId
+        && isValidId(data.userId)
+        && data.cropName is string && data.cropName.size() >= 1 && data.cropName.size() <= 80
+        && (!('plantDetected' in data) || (data.plantDetected is string && data.plantDetected.size() <= 100))
+        && data.condition is string && data.condition.size() >= 1 && data.condition.size() <= 160
+        && (!('confidence' in data) || (data.confidence is number && data.confidence >= 0 && data.confidence <= 1))
+        && (!('imageQuality' in data) || (data.imageQuality is string && data.imageQuality.size() <= 40))
+        && data.severity in ['Healthy', 'Low', 'Moderate', 'High', 'Critical', 'Undetermined']
+        && (!('symptoms' in data) || isValidStringList(data.symptoms, 12))
+        && (!('possibleCauses' in data) || isValidStringList(data.possibleCauses, 12))
+        && (!('recommendedActions' in data) || isValidStringList(data.recommendedActions, 15))
+        && (!('preventionTips' in data) || isValidStringList(data.preventionTips, 15))
+        && (!('limitations' in data) || isValidStringList(data.limitations, 10))
+        && data.requiresExpertReview is bool
+        && data.imageConsentSaved is bool
+        && (!('imagePreviewDataUrl' in data) || (data.imagePreviewDataUrl is string && data.imagePreviewDataUrl.size() <= 200000))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000))
+        && data.syncStatus in ['synced', 'pending']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCrop(data, cropId) {
+      return data.keys().hasAll(['id', 'name', 'category', 'summary', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'scientificName', 'category', 'summary', 'updatedAt'])
+        && data.id == cropId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && (!('scientificName' in data) || (data.scientificName is string && data.scientificName.size() <= 120))
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTreatment(data, treatmentId) {
+      return data.keys().hasAll(['id', 'cropId', 'diseaseName', 'safetyGuidance', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'cropId', 'diseaseName', 'culturalPractices', 'safetyGuidance', 'updatedAt'])
+        && data.id == treatmentId
+        && isValidId(data.cropId)
+        && data.diseaseName is string && data.diseaseName.size() >= 1 && data.diseaseName.size() <= 140
+        && (!('culturalPractices' in data) || isValidStringList(data.culturalPractices, 15))
+        && data.safetyGuidance is string && data.safetyGuidance.size() >= 1 && data.safetyGuidance.size() <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGuide(data, guideId) {
+      return data.keys().hasAll(['id', 'title', 'category', 'introduction', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'category', 'crop', 'introduction', 'recommendations', 'references', 'updatedAt'])
+        && data.id == guideId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && (!('crop' in data) || (data.crop is string && data.crop.size() <= 80))
+        && data.introduction is string && data.introduction.size() >= 1 && data.introduction.size() <= 2000
+        && (!('recommendations' in data) || isValidStringList(data.recommendations, 15))
+        && (!('references' in data) || isValidStringList(data.references, 10))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMarketPrice(data, priceId) {
+      return data.keys().hasAll(['id', 'crop', 'state', 'market', 'price', 'unit', 'currency', 'isSampleEntry', 'recordedDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'crop', 'state', 'market', 'price', 'unit', 'currency', 'isSampleEntry', 'recordedDate', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id == priceId
+        && data.crop is string && data.crop.size() >= 1 && data.crop.size() <= 80
+        && data.state is string && data.state.size() >= 1 && data.state.size() <= 80
+        && data.market is string && data.market.size() >= 1 && data.market.size() <= 120
+        && data.price is number && data.price >= 0 && data.price <= 100000000
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40
+        && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10
+        && data.isSampleEntry is bool
+        && data.recordedDate is string && data.recordedDate.size() >= 4 && data.recordedDate.size() <= 40
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDiseaseReport(data, reportId) {
+      return data.keys().hasAll(['id', 'reporterId', 'reporterName', 'crop', 'condition', 'severity', 'state', 'symptomsObserved', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'reporterId', 'reporterName', 'crop', 'condition', 'severity', 'state', 'region', 'symptomsObserved', 'notes', 'status', 'officerNotes', 'officerRecommendation', 'reviewedBy', 'createdAt', 'updatedAt'])
+        && data.id == reportId
+        && isValidId(data.reporterId)
+        && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 100
+        && data.crop is string && data.crop.size() >= 1 && data.crop.size() <= 80
+        && data.condition is string && data.condition.size() >= 1 && data.condition.size() <= 140
+        && data.severity in ['Low', 'Moderate', 'High', 'Critical']
+        && data.state is string && data.state.size() >= 1 && data.state.size() <= 80
+        && (!('region' in data) || (data.region is string && data.region.size() <= 80))
+        && data.symptomsObserved is string && data.symptomsObserved.size() >= 1 && data.symptomsObserved.size() <= 2000
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000))
+        && data.status in ['submitted', 'under_review', 'verified', 'resolved']
+        && (!('officerNotes' in data) || (data.officerNotes is string && data.officerNotes.size() <= 2000))
+        && (!('officerRecommendation' in data) || (data.officerRecommendation is string && data.officerRecommendation.size() <= 2000))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOutbreak(data, outbreakId) {
+      return data.keys().hasAll(['id', 'crop', 'condition', 'state', 'region', 'lat', 'lng', 'reportCount', 'severity', 'isSample', 'reportedDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'crop', 'condition', 'state', 'region', 'lat', 'lng', 'reportCount', 'severity', 'isSample', 'reportedDate', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.id == outbreakId
+        && data.crop is string && data.crop.size() >= 1 && data.crop.size() <= 80
+        && data.condition is string && data.condition.size() >= 1 && data.condition.size() <= 140
+        && data.state is string && data.state.size() >= 1 && data.state.size() <= 80
+        && data.region is string && data.region.size() >= 1 && data.region.size() <= 80
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.reportCount is number && data.reportCount >= 0 && data.reportCount <= 1000000
+        && data.severity in ['Low', 'Moderate', 'High', 'Critical']
+        && data.isSample is bool
+        && data.reportedDate is string && data.reportedDate.size() >= 4 && data.reportedDate.size() <= 40
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommunityPost(data, postId) {
+      return data.keys().hasAll(['id', 'authorId', 'authorName', 'authorRole', 'cropCategory', 'title', 'body', 'language', 'isHidden', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'authorId', 'authorName', 'authorRole', 'cropCategory', 'title', 'body', 'language', 'isHidden', 'createdAt', 'updatedAt'])
+        && data.id == postId
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.authorRole in ['farmer', 'extension_officer', 'admin']
+        && data.cropCategory is string && data.cropCategory.size() >= 1 && data.cropCategory.size() <= 60
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.body is string && data.body.size() >= 5 && data.body.size() <= 3000
+        && isValidLanguage(data.language)
+        && data.isHidden is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommunityComment(data, commentId) {
+      return data.keys().hasAll(['id', 'postId', 'authorId', 'authorName', 'authorRole', 'body', 'isHidden', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'postId', 'authorId', 'authorName', 'authorRole', 'body', 'isHidden', 'createdAt', 'updatedAt'])
+        && data.id == commentId
+        && isValidId(data.postId)
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.authorRole in ['farmer', 'extension_officer', 'admin']
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 1500
+        && data.isHidden is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContentReport(data, reportId) {
+      return data.keys().hasAll(['id', 'targetType', 'targetId', 'reporterId', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'targetType', 'targetId', 'reporterId', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.id == reportId
+        && data.targetType in ['post', 'comment']
+        && isValidId(data.targetId)
+        && isValidId(data.reporterId)
+        && data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 500
+        && data.status in ['open', 'reviewed', 'dismissed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, notifId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'message', 'read', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'message', 'read', 'createdAt', 'updatedAt'])
+        && data.id == notifId
+        && isValidId(data.userId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 600
+        && data.read is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll(['id', 'actorId', 'action', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorId', 'action', 'targetCollection', 'targetId', 'details', 'createdAt'])
+        && data.id == logId
+        && isValidId(data.actorId)
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 100
+        && (!('targetCollection' in data) || (data.targetCollection is string && data.targetCollection.size() <= 80))
+        && (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128))
+        && (!('details' in data) || (data.details is string && data.details.size() <= 500))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidIntegrationSetting(data, settingId) {
+      return data.keys().hasAll(['id', 'provider', 'enabled', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'provider', 'enabled', 'notes', 'updatedBy', 'updatedAt'])
+        && data.id == settingId
+        && data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 80
+        && data.enabled is bool
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && data.updatedAt is timestamp;
+    }
+
+    // Users public profile (no PII) + private subcollection
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isExtensionOfficer() || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUserPublic(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserPublic(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'state', 'region', 'preferredLanguage', 'primaryCrops', 'farmSizeHectares', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(docId)
+          && isVerifiedUser()
+          && isOwner(userId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId)
+          && isVerifiedUser()
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'consentImageRetention', 'consentModelTraining', 'deletionRequested', 'deletionRequestedAt', 'updatedAt']))
+          );
+        allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // RBAC Roles
+    match /user_roles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserRole(incoming(), userId)
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isOwner(userId) && incoming().role == 'farmer')
+        );
+      allow update: if isValidId(userId)
+        && isAdmin()
+        && isValidUserRole(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Farms
+    match /farms/{farmId} {
+      allow get: if isValidId(farmId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(farmId)
+        && isVerifiedUser()
+        && isValidFarm(incoming(), farmId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(farmId)
+        && isVerifiedUser()
+        && isValidFarm(incoming(), farmId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'state', 'region', 'sizeHectares', 'crops', 'updatedAt']))
+        );
+      allow delete: if isValidId(farmId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Scan History / Diagnoses
+    match /scan_history/{scanId} {
+      allow get: if isValidId(scanId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(scanId)
+        && isVerifiedUser()
+        && isValidScanHistory(incoming(), scanId)
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(scanId)
+        && isVerifiedUser()
+        && isValidScanHistory(incoming(), scanId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'syncStatus', 'imageConsentSaved', 'imagePreviewDataUrl', 'updatedAt']))
+        );
+      allow delete: if isValidId(scanId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Public Knowledge Catalogs (Admin Managed)
+    match /crops/{cropId} {
+      allow get: if isValidId(cropId);
+      allow list: if true;
+      allow create: if isValidId(cropId) && isAdmin() && isValidCrop(incoming(), cropId) && incoming().updatedAt == request.time;
+      allow update: if isValidId(cropId) && isAdmin() && isValidCrop(incoming(), cropId) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(cropId) && isAdmin();
+    }
+
+    match /treatments/{treatmentId} {
+      allow get: if isValidId(treatmentId);
+      allow list: if true;
+      allow create: if isValidId(treatmentId) && isAdmin() && isValidTreatment(incoming(), treatmentId) && incoming().updatedAt == request.time;
+      allow update: if isValidId(treatmentId) && isAdmin() && isValidTreatment(incoming(), treatmentId) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(treatmentId) && isAdmin();
+    }
+
+    match /agricultural_guides/{guideId} {
+      allow get: if isValidId(guideId);
+      allow list: if true;
+      allow create: if isValidId(guideId) && isAdmin() && isValidGuide(incoming(), guideId) && incoming().updatedAt == request.time;
+      allow update: if isValidId(guideId) && isAdmin() && isValidGuide(incoming(), guideId) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(guideId) && isAdmin();
+    }
+
+    match /market_prices/{priceId} {
+      allow get: if isValidId(priceId);
+      allow list: if true;
+      allow create: if isValidId(priceId)
+        && isAdmin()
+        && isValidMarketPrice(incoming(), priceId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(priceId)
+        && isAdmin()
+        && isValidMarketPrice(incoming(), priceId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(priceId) && isAdmin();
+    }
+
+    // Disease Reports (Farmer -> Extension Officer workflow)
+    match /disease_reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().reporterId == request.auth.uid || isExtensionOfficer() || isAdmin());
+      allow list: if isSignedIn() && (resource.data.reporterId == request.auth.uid || isExtensionOfficer() || isAdmin());
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidDiseaseReport(incoming(), reportId)
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'submitted'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidDiseaseReport(incoming(), reportId)
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().status != 'resolved' && isExtensionOfficer() && incoming().reviewedBy == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'officerNotes', 'officerRecommendation', 'reviewedBy', 'updatedAt']))
+          || (existing().status == 'submitted' && existing().reporterId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['symptomsObserved', 'notes', 'updatedAt']))
+        );
+      allow delete: if isValidId(reportId) && isSignedIn() && ((existing().status == 'submitted' && existing().reporterId == request.auth.uid) || isAdmin());
+    }
+
+    // Regional Outbreaks (Public read, Officer/Admin write)
+    match /outbreaks/{outbreakId} {
+      allow get: if isValidId(outbreakId);
+      allow list: if true;
+      allow create: if isValidId(outbreakId)
+        && isExtensionOfficer()
+        && isValidOutbreak(incoming(), outbreakId)
+        && (!('updatedBy' in incoming()) || incoming().updatedBy == request.auth.uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(outbreakId)
+        && isExtensionOfficer()
+        && isValidOutbreak(incoming(), outbreakId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || ((!('updatedBy' in incoming()) || incoming().updatedBy == request.auth.uid) && incoming().diff(existing()).affectedKeys().hasOnly(['condition', 'reportCount', 'severity', 'reportedDate', 'updatedBy', 'updatedAt'])));
+      allow delete: if isValidId(outbreakId) && isAdmin();
+    }
+
+    // Farmer Community Posts & Comments
+    match /community_posts/{postId} {
+      allow get: if isValidId(postId) && (existing().isHidden == false || (isSignedIn() && (existing().authorId == request.auth.uid || isExtensionOfficer() || isAdmin())));
+      allow list: if resource.data.isHidden == false || (isSignedIn() && (resource.data.authorId == request.auth.uid || isExtensionOfficer() || isAdmin()));
+      allow create: if isValidId(postId)
+        && isVerifiedUser()
+        && isValidCommunityPost(incoming(), postId)
+        && incoming().authorId == request.auth.uid
+        && incoming().isHidden == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(postId)
+        && isVerifiedUser()
+        && isValidCommunityPost(incoming(), postId)
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isExtensionOfficer() && incoming().diff(existing()).affectedKeys().hasOnly(['isHidden', 'updatedAt']))
+          || (existing().authorId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'cropCategory', 'updatedAt']))
+        );
+      allow delete: if isValidId(postId) && isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    match /community_comments/{commentId} {
+      allow get: if isValidId(commentId) && (existing().isHidden == false || (isSignedIn() && (existing().authorId == request.auth.uid || isExtensionOfficer() || isAdmin())));
+      allow list: if resource.data.isHidden == false || (isSignedIn() && (resource.data.authorId == request.auth.uid || isExtensionOfficer() || isAdmin()));
+      allow create: if isValidId(commentId)
+        && isVerifiedUser()
+        && isValidCommunityComment(incoming(), commentId)
+        && incoming().authorId == request.auth.uid
+        && incoming().isHidden == false
+        && exists(/databases/$(database)/documents/community_posts/$(incoming().postId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(commentId)
+        && isVerifiedUser()
+        && isValidCommunityComment(incoming(), commentId)
+        && incoming().authorId == existing().authorId
+        && incoming().postId == existing().postId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isExtensionOfficer() && incoming().diff(existing()).affectedKeys().hasOnly(['isHidden', 'updatedAt']))
+          || (existing().authorId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['body', 'updatedAt']))
+        );
+      allow delete: if isValidId(commentId) && isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    match /content_reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().reporterId == request.auth.uid || isExtensionOfficer() || isAdmin());
+      allow list: if isSignedIn() && (resource.data.reporterId == request.auth.uid || isExtensionOfficer() || isAdmin());
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidContentReport(incoming(), reportId)
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId)
+        && isAdmin()
+        && isValidContentReport(incoming(), reportId)
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // Notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(notificationId)
+        && isVerifiedUser()
+        && isValidNotification(incoming(), notificationId)
+        && (isAdmin() || isExtensionOfficer() || incoming().userId == request.auth.uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(notificationId)
+        && isVerifiedUser()
+        && isValidNotification(incoming(), notificationId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']))
+        );
+      allow delete: if isValidId(notificationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Audit Logs (Append-only)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isVerifiedUser()
+        && isValidAuditLog(incoming(), logId)
+        && incoming().actorId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Integration Settings (Admin managed)
+    match /integration_settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(settingId)
+        && isAdmin()
+        && isValidIntegrationSetting(incoming(), settingId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && isAdmin()
+        && isValidIntegrationSetting(incoming(), settingId)
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+  }
+}

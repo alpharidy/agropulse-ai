@@ -1,0 +1,370 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Non-PII farmer or officer profile attributes.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "state": { "type": "string", "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 80 },
+        "preferredLanguage": { "type": "string", "enum": ["en", "yo", "ha", "ig", "pcm"] },
+        "primaryCrops": { "type": "array", "description": "Up to 10 crops grown by the user" },
+        "farmSizeHectares": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Strictly isolated PII and privacy consent settings for a user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "consentImageRetention": { "type": "boolean" },
+        "consentModelTraining": { "type": "boolean" },
+        "deletionRequested": { "type": "boolean" },
+        "deletionRequestedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "consentImageRetention", "consentModelTraining", "deletionRequested", "updatedAt"]
+    },
+    "UserRole": {
+      "title": "UserRole",
+      "description": "Role-based access control assignment for a user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["farmer", "extension_officer", "admin"] },
+        "assignedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "updatedAt"]
+    },
+    "Farm": {
+      "title": "Farm",
+      "description": "A smallholder farm plot managed by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 80 },
+        "sizeHectares": { "type": "number" },
+        "crops": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "state", "createdAt", "updatedAt"]
+    },
+    "ScanHistoryRecord": {
+      "title": "ScanHistoryRecord",
+      "description": "Saved crop leaf AI diagnosis and scan history entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cropName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "plantDetected": { "type": "string", "maxLength": 100 },
+        "condition": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "confidence": { "type": "number" },
+        "imageQuality": { "type": "string", "maxLength": 40 },
+        "severity": { "type": "string", "enum": ["Healthy", "Low", "Moderate", "High", "Critical", "Undetermined"] },
+        "symptoms": { "type": "array" },
+        "possibleCauses": { "type": "array" },
+        "recommendedActions": { "type": "array" },
+        "preventionTips": { "type": "array" },
+        "limitations": { "type": "array" },
+        "requiresExpertReview": { "type": "boolean" },
+        "imageConsentSaved": { "type": "boolean" },
+        "imagePreviewDataUrl": { "type": "string", "maxLength": 200000 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "syncStatus": { "type": "string", "enum": ["synced", "pending"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "cropName", "condition", "severity", "requiresExpertReview", "imageConsentSaved", "syncStatus", "createdAt", "updatedAt"]
+    },
+    "CropRecord": {
+      "title": "CropRecord",
+      "description": "Reference crop profile and management guidance.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "scientificName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 60 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "summary", "updatedAt"]
+    },
+    "TreatmentRecord": {
+      "title": "TreatmentRecord",
+      "description": "Qualified cultural and regulatory-safe crop disease management recommendation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cropId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "diseaseName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "culturalPractices": { "type": "array" },
+        "safetyGuidance": { "type": "string", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cropId", "diseaseName", "safetyGuidance", "updatedAt"]
+    },
+    "AgriculturalGuide": {
+      "title": "AgriculturalGuide",
+      "description": "Searchable agricultural extension article.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "crop": { "type": "string", "maxLength": 80 },
+        "introduction": { "type": "string", "maxLength": 2000 },
+        "recommendations": { "type": "array" },
+        "references": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "introduction", "updatedAt"]
+    },
+    "MarketPrice": {
+      "title": "MarketPrice",
+      "description": "Market commodity price entry (labelled clearly if sample/admin-managed).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "crop": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "market": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "price": { "type": "number" },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "currency": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "isSampleEntry": { "type": "boolean" },
+        "recordedDate": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "crop", "state", "market", "price", "unit", "currency", "isSampleEntry", "recordedDate", "createdAt", "updatedAt"]
+    },
+    "DiseaseReport": {
+      "title": "DiseaseReport",
+      "description": "Farmer-submitted crop health report reviewed by extension officers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "crop": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "condition": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "severity": { "type": "string", "enum": ["Low", "Moderate", "High", "Critical"] },
+        "state": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 80 },
+        "symptomsObserved": { "type": "string", "maxLength": 2000 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["submitted", "under_review", "verified", "resolved"] },
+        "officerNotes": { "type": "string", "maxLength": 2000 },
+        "officerRecommendation": { "type": "string", "maxLength": 2000 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reporterId", "reporterName", "crop", "condition", "severity", "state", "symptomsObserved", "status", "createdAt", "updatedAt"]
+    },
+    "OutbreakCase": {
+      "title": "OutbreakCase",
+      "description": "Regional agricultural outbreak record for geographic monitoring.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "crop": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "condition": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "region": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "reportCount": { "type": "number" },
+        "severity": { "type": "string", "enum": ["Low", "Moderate", "High", "Critical"] },
+        "isSample": { "type": "boolean" },
+        "reportedDate": { "type": "string", "maxLength": 40 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "crop", "condition", "state", "region", "lat", "lng", "reportCount", "severity", "isSample", "reportedDate", "createdAt", "updatedAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Farmer community discussion post without private PII.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "authorRole": { "type": "string", "enum": ["farmer", "extension_officer", "admin"] },
+        "cropCategory": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "body": { "type": "string", "minLength": 5, "maxLength": 3000 },
+        "language": { "type": "string", "enum": ["en", "yo", "ha", "ig", "pcm"] },
+        "isHidden": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "authorId", "authorName", "authorRole", "cropCategory", "title", "body", "language", "isHidden", "createdAt", "updatedAt"]
+    },
+    "CommunityComment": {
+      "title": "CommunityComment",
+      "description": "Comment on a community discussion post.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "authorRole": { "type": "string", "enum": ["farmer", "extension_officer", "admin"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "isHidden": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "postId", "authorId", "authorName", "authorRole", "body", "isHidden", "createdAt", "updatedAt"]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "Moderation flag submitted by a signed-in user for inappropriate community content.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["post", "comment"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "targetType", "targetId", "reporterId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User-scoped agricultural alert or system notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "message", "read", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable activity and security audit record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "targetCollection": { "type": "string", "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorId", "action", "createdAt"]
+    },
+    "IntegrationSetting": {
+      "title": "IntegrationSetting",
+      "description": "Administrative status record for external service integrations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "enabled": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "provider", "enabled", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Public farmer/officer display profiles without PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-only PII and privacy consent records."
+    },
+    "/user_roles/{userId}": {
+      "schema": { "$ref": "#/entities/UserRole" },
+      "description": "RBAC role mapping protected by admin verification."
+    },
+    "/farms/{farmId}": {
+      "schema": { "$ref": "#/entities/Farm" },
+      "description": "User-owned farm plots."
+    },
+    "/scan_history/{scanId}": {
+      "schema": { "$ref": "#/entities/ScanHistoryRecord" },
+      "description": "Saved AI crop leaf diagnoses and offline-synced scans."
+    },
+    "/crops/{cropId}": {
+      "schema": { "$ref": "#/entities/CropRecord" },
+      "description": "Supported agricultural crop knowledge entries."
+    },
+    "/treatments/{treatmentId}": {
+      "schema": { "$ref": "#/entities/TreatmentRecord" },
+      "description": "Qualified disease management and prevention entries."
+    },
+    "/agricultural_guides/{guideId}": {
+      "schema": { "$ref": "#/entities/AgriculturalGuide" },
+      "description": "Searchable agricultural extension guides."
+    },
+    "/market_prices/{priceId}": {
+      "schema": { "$ref": "#/entities/MarketPrice" },
+      "description": "Market commodity price entries managed by administrators."
+    },
+    "/disease_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/DiseaseReport" },
+      "description": "Farmer disease reports reviewed by extension officers."
+    },
+    "/outbreaks/{outbreakId}": {
+      "schema": { "$ref": "#/entities/OutbreakCase" },
+      "description": "Regional outbreak monitoring records."
+    },
+    "/community_posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Public farmer community discussion threads."
+    },
+    "/community_comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CommunityComment" },
+      "description": "Comments attached to community posts."
+    },
+    "/content_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ContentReport" },
+      "description": "Moderation flags submitted against community posts or comments."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User-specific agricultural alerts."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only security and administration audit trail."
+    },
+    "/integration_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/IntegrationSetting" },
+      "description": "Admin-managed integration configuration records."
+    }
+  }
+}
